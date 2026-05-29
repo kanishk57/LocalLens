@@ -8,6 +8,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Milvus](https://img.shields.io/badge/Milvus-Vector_DB-00A1EA?style=for-the-badge&logo=milvus&logoColor=white)](https://milvus.io)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://postgresql.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 > **LocalLens** is a high-performance, privacy-first Retrieval-Augmented Generation (RAG) system for local document intelligence. Query your private PDFs, scanned images, and diagrams using natural language — entirely offline, with 100% data sovereignty.
@@ -16,62 +17,106 @@
 
 ---
 
-## ✨ Key Features
+## 📸 Interface Preview
 
-| Feature | Description |
-|---|---|
-| 🔒 **Privacy-First** | 100% local execution — no cloud, no telemetry |
-| 🧠 **Local LLM** | 4-bit quantized Llama-3 8B via `llama-cpp-python` |
-| 📄 **Multimodal Ingestion** | PDFs, scanned images (OCR via Tesseract), and diagrams (OpenCV) |
-| 🔍 **Hybrid Retrieval** | Dense (CLIP/MiniLM) + Sparse (BM25) unified via Reciprocal Rank Fusion |
-| 📌 **Traceable Citations** | Answers linked to exact document pages and visual snippets |
-| 🎨 **Premium UI** | React 19 + glassmorphism design system |
-| 🔄 **Streaming Responses** | Real-time token streaming with integrated hallucination checker |
-| 💬 **Session Management** | Context-aware chat with dynamic document scoping |
+Here is how the LocalLens Glassmorphic workspace looks in action:
+
+| **Document Upload & Workspace** | **Document Chat Interface** |
+| :---: | :---: |
+| ![Document List](Photos/Screenshot%20From%202026-04-19%2013-21-44.png) | ![Chat UI](Photos/Screenshot%20From%202026-04-19%2013-26-17.png) |
+| **Interactive Citations & Snippets** | **Ingestion Status Dashboard** |
+| ![Citations](Photos/Screenshot%20From%202026-04-19%2013-27-10.png) | ![Ingestion Logging](Photos/Screenshot%20From%202026-04-19%2013-28-19.png) |
 
 ---
 
-## 🏗️ Architecture Overview
+## ✨ Key Features
+
+* **🔒 Privacy-First Architecture**: 100% local execution — no external API calls, cloud telemetry, or data leaks.
+* **🧠 Local LLM Serving**: Optimized inference for quantized GGUF models (`Llama-3 8B` or `Qwen-8B`) utilizing GPU acceleration via `llama-cpp-python`.
+* **📄 Multimodal Ingestion Pipeline**: Extracts text from native PDFs (PyPDF2), executes OCR on scanned documents (Tesseract), and isolates diagram regions (OpenCV).
+* **🔍 Hybrid Retrieval Engine**: Combines Dense Vector Search (CLIP / MiniLM) with Sparse Keyword Search (BM25), fused via Reciprocal Rank Fusion (RRF).
+* **📌 Visual Citations**: Links generated AI answers to precise coordinates, showing snippet crops and page-level citations.
+* **🛡️ Hallucination Verification**: Evaluates generated text sentences against source contexts using NLI-based cosine similarity to flag unsupported claims.
+
+---
+
+## 🏗️ Technical Architecture & Data Flow
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                        LocalLens Stack                       │
-├──────────────┬──────────────────────┬───────────────────────┤
-│   Frontend   │       Backend        │      Data Layer        │
-│  React 19    │    FastAPI + CORS    │   Milvus (vectors)    │
-│  Vite 6.x    │  Streaming RAG API  │  PostgreSQL (meta)    │
-│  Tailwind    │  Hallucination Check │  Local GGUF Model     │
-└──────────────┴──────────────────────┴───────────────────────┘
-        │                 │
-        └─────── ✦ ───────┘
-              localhost
-         :5173      :8000
+                        ┌──────────────────────────────┐
+                        │        User Query            │
+                        └──────────────┬───────────────┘
+                                       │
+                                       ▼
+                       ┌──────────────────────────────┐
+                       │      Encoding / Embed        │
+                       │     (MiniLM / Open CLIP)     │
+                       └──────────────┬───────────────┘
+                                       │
+                ┌──────────────────────┼──────────────────────┐
+                ▼                      ▼                      ▼
+    ┌──────────────────────┐┌──────────────────────┐┌──────────────────────┐
+    │     Dense Search     ││     Image Search     ││    Sparse Search     │
+    │  (Milvus Text Coll)  ││ (Milvus Image Coll)  ││   (In-Memory BM25)   │
+    └──────────┬───────────┘└──────────┬───────────┘└──────────┬───────────┘
+               │                       │                       │
+               └───────────────────────┼───────────────────────┘
+                                       ▼
+                       ┌──────────────────────────────┐
+                       │  Reciprocal Rank Fusion (RRF)│
+                       └──────────────┬───────────────┘
+                                       │
+                                       ▼
+                       ┌──────────────────────────────┐
+                       │      Local LLM Runner        │
+                       │      (Llama-3/Qwen GGUF)     │
+                       └──────────────┬───────────────┘
+                                       │
+                                       ▼
+                       ┌──────────────────────────────┐
+                       │     Hallucination Checker    │
+                       │              &               │
+                       │       Citation Mapper        │
+                       └──────────────┬───────────────┘
+                                       │ (SSE Stream)
+                                       ▼
+                       ┌──────────────────────────────┐
+                       │      Glassmorphic UI         │
+                       └──────────────────────────────┘
 ```
 
-**Ingestion Pipeline:**
-```
-Raw Document → [PyPDF2 / Tesseract / OpenCV] → Chunks + Visual Crops
-    → [MiniLM Embeddings] → Milvus        (semantic search)
-    → [BM25 Index]        → In-memory     (keyword search)
-    → [CLIP Embeddings]   → Milvus        (image-text search)
-```
+---
 
-**Query Pipeline:**
-```
-User Query → Embed → [Dense Retrieval + Sparse BM25] → RRF Fusion
-    → Top-K Chunks + Images → Llama-3 8B → Stream Response → Citation Map
-```
+## 🗄️ Database Schemas & Storage Design
+
+LocalLens utilizes a dual-database setup: **PostgreSQL** for relational metadata and chat session management, and **Milvus** for fast vector similarity search.
+
+### 1. PostgreSQL Schema (`backend/storage/schema.sql`)
+* **`documents`**: Tracks document metadata, including page count, original filenames, and unique MD5 hashes for automated de-duplication.
+* **`text_chunks`**: Persists semantic text passages, mapped page numbers, and indices linked to Milvus vector IDs.
+* **`image_regions`**: Saves coordinates (bounding boxes `X1`, `Y1`, `X2`, `Y2`), page references, and local file paths for extracted charts/diagrams.
+* **`chat_sessions` & `chat_messages`**: Maintains a full history of conversations, including assistant outputs, user queries, associated citations, and claim-verification tags.
+* **`session_documents`**: Manages the mapping for document-specific context scoping.
+
+### 2. Milvus Vector Collections
+* **Text Collection (`text_chunks`)**:
+  * **Vector Dimension**: 384 (generated via `all-MiniLM-L6-v2`)
+  * **Metric Type**: Inner Product / Cosine
+  * **Index Type**: HNSW (Hierarchical Navigable Small World) for sub-second retrieval times.
+* **Image Collection (`image_regions`)**:
+  * **Vector Dimension**: 512 (generated via `openai/clip-vit-base-patch32`)
+  * **Metric Type**: Inner Product / Cosine
+  * **Index Type**: HNSW
 
 ---
 
 ## ⚙️ System Requirements
 
-- **OS**: Linux (developed on PopOS / Fedora)
-- **Python**: 3.11+
-- **Node.js**: 18+
-- **Docker**: Required for Milvus and PostgreSQL
-- **GPU**: NVIDIA with 8GB+ VRAM recommended
-- **System Deps**: `sudo apt-get install tesseract-ocr poppler-utils`
+* **Operating System**: Linux (tested on PopOS, Fedora, and Ubuntu)
+* **Runtime**: Python 3.11+ and Node.js 18+
+* **Database Services**: Docker (to run Milvus & PostgreSQL containers)
+* **System Libraries**: `tesseract-ocr`, `poppler-utils`
+* **Hardware**: Dedicated NVIDIA GPU with 8GB+ VRAM (e.g., RTX 3060/4060) is highly recommended for real-time inference speeds.
 
 ---
 
@@ -79,7 +124,7 @@ User Query → Embed → [Dense Retrieval + Sparse BM25] → RRF Fusion
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/armaan-choudhary/locallens.git
+git clone https://github.com/kanishk57/LocalLens.git
 cd locallens
 ```
 
@@ -97,65 +142,21 @@ npm install
 cd ..
 ```
 
-### 4. Add the LLM Model
-Place your Llama-3 8B GGUF model file in the `./models/` directory.
+### 4. Setup Models
+* Place your model GGUF (e.g., `Qwen3-8B-Q4_K_M.gguf` or `Llama-3-8B-Instruct.gguf`) in the `./models/` directory.
 
-### 5. Configure Environment
+### 5. Start Docker Services & App
 ```bash
-cp backend/.env.example backend/.env
-# Edit backend/.env with your settings
-```
-
-### 6. Run the Full Stack
-```bash
-# Linux / macOS
-chmod +x run.sh && ./run.sh
-
-# Windows
-run.bat
-```
-
-This starts:
-- 🗄️ **Milvus + PostgreSQL** via Docker Compose
-- ⚡ **FastAPI backend** at `http://localhost:8000`
-- 🌐 **Vite frontend** at `http://localhost:5173`
-
----
-
-## 📁 Project Structure
-
-```
-locallens/
-├── backend/
-│   ├── api/            # FastAPI route handlers
-│   ├── ingestion/      # Document preprocessing pipeline
-│   ├── embeddings/     # MiniLM + CLIP embedding modules
-│   ├── retrieval/      # Hybrid retrieval (BM25 + Dense + RRF)
-│   ├── generation/     # LLM inference + hallucination checker
-│   ├── citation/       # Citation mapping and source linking
-│   ├── storage/        # Milvus + PostgreSQL connectors
-│   ├── config.py       # Central configuration
-│   └── main.py         # Application entrypoint
-├── frontend/
-│   ├── src/
-│   │   ├── components/ # Reusable UI components
-│   │   ├── pages/      # Application pages
-│   │   ├── api/        # API client layer
-│   │   └── types/      # TypeScript type definitions
-│   └── tests/          # Playwright E2E tests
-├── docs/               # Architecture diagrams & documentation
-├── scripts/            # DB reset and utility scripts
-├── models/             # Local LLM model weights (gitignored)
-├── docker-compose.yml  # Milvus + PostgreSQL services
-└── run.sh              # One-command startup script
+# Set execution permissions and start the stack
+chmod +x run.sh
+./run.sh
 ```
 
 ---
 
-## 🧪 Testing
+## 🧪 Evaluation & Testing
 
-LocalLens uses **Playwright** for automated UI and UX verification:
-
+Verify system-wide components and client UX using Playwright:
 ```bash
 cd frontend
 npm run test:ux
@@ -165,24 +166,18 @@ npm run test:ux
 
 ## 🤝 Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, coding standards, and the contribution workflow.
+We welcome contributions! Please review the [CONTRIBUTING.md](CONTRIBUTING.md) to understand local development setup, code styles, and PR submission flows.
 
 ---
 
-## 👥 Team
+## 👥 Core Development Team
 
-| Role | Contributor |
-|------|-------------|
-| 🧠 Lead Developer / AI Engineer | **Armaan Choudhary** |
-| 🎨 UI/UX Developer | **Arjun Saxena** |
-| 🔧 Data Pipeline Engineer | **Kanishk Dhiman** |
-| ✅ QA / Evaluation Specialist | **Kartik Nagar** |
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.
+| Team Member | Core Focus & Contributions |
+|---|---|
+| **Armaan** | **Lead Developer / AI Engineer**: Local LLM serving optimization, hybrid search RRF, API design. |
+| **Arjun Saxena** | **UI/UX Developer**: Glassmorphism design system implementation, interactive citations UI, E2E testing. |
+| **Kanishk Dhiman** | **Data Pipeline Engineer**: Multimodal ingestion, OpenCV region extraction, database integration & schemas. |
+| **Kartik Nagar** | **QA / Evaluation Specialist**: Hallucination evaluation metrics, system latency profiling, QA validation. |
 
 ---
 
